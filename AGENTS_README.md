@@ -838,13 +838,18 @@ filmot yt-playlist PLAYLIST_ID --pages 1 --max-results 25 --raw \
 list: their top-level schemas contain neither `result`, `videos`, nor `items`,
 and they cannot be piped into `download` or persisted as transcript records.
 
-`download` reads only the candidate array and does not check the upstream
-`_filmot.status`. A failed first `yt-video` batch (exit 1, `videos: []`)
-becomes "No videos to download" with exit 0, and a plain shell pipeline reports
-only that last status; a `partial` upstream result is downloaded as the
-incomplete set it contains. In unattended runs, save raw discovery output to a
-file, stop on a nonzero exit, check `_filmot.status`, then redirect the file
-into `download`.
+`download` checks a versioned input's `_filmot.status` before any transcript
+request. A `failed` or `interrupted` producer, such as a failed first `yt-video`
+batch that still carries `videos: []`, is rejected with exit 1 instead of
+becoming "No videos to download". A `partial` producer's available rows are
+still processed, but the download outcome is `partial`, keeps the producer's
+errors and continuation, and exits 1 after processing, so a nonzero exit can
+follow saved transcripts. Bare arrays and envelopes without `_filmot`, such as
+the `search-all --output ... --format json` file above, are not status-checked;
+that file marks incompleteness in its top-level `partial` field. A plain shell
+pipeline reports only `download`'s exit status. In unattended runs, save raw
+discovery output to a file, check its exit and `_filmot.status`, and keep the
+file so an incomplete discovery can be resumed separately.
 
 The provider-neutral boundary accepts bare candidate arrays and
 `result`/`videos`/`items` envelopes, normalizes Filmot and YouTube aliases, and
@@ -869,7 +874,8 @@ filmot yt-search "fresh topic" --raw > discovery.json
 filmot transcript VIDEO_ID --save-to TOPIC --discovery discovery.json
 ```
 
-`--discovery` selects exactly one matching ID, hashes the supplied bytes into
+`--discovery` rejects an artifact whose `_filmot.status` is `failed` or
+`interrupted`, selects exactly one matching ID, hashes the supplied bytes into
 a `sha256:` discovery reference, and never infers metadata from adjacent
 session history. New records keep the supplied metadata. On existing records,
 Filmot-provider candidates use atomic fill-only enrichment. Direct-YouTube
