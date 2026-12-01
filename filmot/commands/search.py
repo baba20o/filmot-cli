@@ -281,7 +281,7 @@ def _resolve_search_session(
     help="Output one processed JSON response with scope metadata",
 )
 @click.option("--min-matches", default=None, type=click.IntRange(0), help="Only show videos with at least N subtitle matches")
-@click.option("--limit", "--top", "limit", default=None, type=click.IntRange(0),
+@click.option("--limit", "--top", "-n", "limit", default=None, type=click.IntRange(0),
               help="Maximum video results to display/output")
 @click.option("--max-hits", default=None, type=click.IntRange(0),
               help="Maximum hit details to display per video")
@@ -2576,6 +2576,23 @@ def _normalize_youtube_provider_result(
     return normalized
 
 
+def _yt_search_period_label(
+    request: Dict[str, Any],
+    days: int,
+    *,
+    pending: bool = False,
+) -> str:
+    """Describe the effective YouTube time scope without hiding UTC bounds."""
+    published_after = request.get("published_after")
+    published_before = request.get("published_before")
+    if published_after or published_before:
+        lower = published_after or (
+            "relative last {} days".format(days) if pending else "unbounded"
+        )
+        return "{} .. {}".format(lower, published_before or "now")
+    return "Last {} days".format(days)
+
+
 def _render_yt_search_result(
     outcome: CommandResult[YouTubeSearchResultData],
 ) -> None:
@@ -2592,11 +2609,15 @@ def _render_yt_search_result(
     coverage = data.get("coverage") or {}
     enrichment = data.get("enrichment") or {}
 
+    period = _yt_search_period_label(request, days)
+
     if not videos:
         console.print(
-            f"[yellow]No videos found for '{escape(query)}' in the last {days} "
-            "days.[/yellow]"
+            f"[yellow]No videos found for '{escape(query)}' in UTC period "
+            f"{escape(period)}.[/yellow]"
         )
+        for warning in outcome.warnings:
+            console.print(f"[dim]{escape(str(warning))}[/dim]")
         return
 
     filter_labels = []
@@ -2612,15 +2633,6 @@ def _render_yt_search_result(
             filter_labels.append(f"{label}: {escape(str(filters[key]))}")
     filter_markup = " | ".join(filter_labels)
 
-    published_after = request.get("published_after")
-    published_before = request.get("published_before")
-    if published_after or published_before:
-        period = "{} .. {}".format(
-            published_after or "unbounded",
-            published_before or "now",
-        )
-    else:
-        period = "Last {} days".format(days)
     approximate_total = coverage.get("approximate_total")
     total_label = (
         "~{:,}".format(approximate_total)
@@ -2806,7 +2818,7 @@ def _evaluate_yt_search_transcripts(
 @click.command("yt-search")
 @click.argument("query")
 @click.option("--days", "-d", default=7, type=click.IntRange(1), help="Search videos from last N days (default: 7)")
-@click.option("--max-results", "-n", default=25, type=click.IntRange(1, 500), help="Distinct-result budget across pages (default: 25, max: 500)")
+@click.option("--max-results", "--limit", "-n", "max_results", default=25, type=click.IntRange(1, 500), help="Distinct-result budget across pages (default: 25, max: 500)")
 @click.option("--pages", default=1, type=click.IntRange(1, 10), show_default=True,
               help="Maximum search pages (each page is another quota call)")
 @click.option("--page-token", default=None, help="Resume from a YouTube nextPageToken")
@@ -2919,6 +2931,16 @@ def yt_search(query: str, days: int, max_results: int, pages: int,
     if transcript_query and not transcript:
         raise click.UsageError("--transcript-query requires --transcript")
 
+    context = click.get_current_context(silent=True)
+    implicit_default_window = bool(
+        days == 7
+        and published_after is None
+        and published_before is None
+        and context is not None
+        and context.get_parameter_source("days")
+        == click.core.ParameterSource.DEFAULT
+    )
+
     filters = {
         "lang": lang,
         "region": region,
@@ -2979,9 +3001,17 @@ def yt_search(query: str, days: int, max_results: int, pages: int,
     try:
         pub_after = _youtube_cli_bound(published_after, end_of_day=False)
         pub_before = _youtube_cli_bound(published_before, end_of_day=True)
+        progress_period = _yt_search_period_label(
+            {
+                "published_after": pub_after,
+                "published_before": pub_before,
+            },
+            days,
+            pending=True,
+        )
         with _search_status(
             f"[bold green]Searching YouTube for '{escape(query)}' "
-            f"(last {days} days)...",
+            f"(requested period: {escape(progress_period)})...",
             raw=raw,
         ):
             provider_result = search_recent_detailed(
@@ -3114,21 +3144,29 @@ def yt_search(query: str, days: int, max_results: int, pages: int,
         "transcript_query": transcript_query,
         "show_description": show_description,
     }
+    status = (
+        ResultStatus.PARTIAL
+        if provider_errors
+        or transcript_errors
+        or bool(result_data["coverage"].get("partial"))
+        or bool(result_data["enrichment"].get("partial"))
+        else ResultStatus.COMPLETED
+        if result_videos
+        else ResultStatus.EMPTY
+    )
+    warnings = list(provider_result.get("warnings") or [])
+    if status == ResultStatus.EMPTY and implicit_default_window and page_token is None:
+        warnings.append(
+            "No videos were returned in the default last-7-days window. "
+            "Try --days 30, set explicit --published-after/"
+            "--published-before bounds, or relax filters."
+        )
     outcome = CommandResult(
         command="yt-search",
-        status=(
-            ResultStatus.PARTIAL
-            if provider_errors
-            or transcript_errors
-            or bool(result_data["coverage"].get("partial"))
-            or bool(result_data["enrichment"].get("partial"))
-            else ResultStatus.COMPLETED
-            if result_videos
-            else ResultStatus.EMPTY
-        ),
+        status=status,
         data=result_data,
         errors=[*provider_errors, *transcript_errors],
-        warnings=list(provider_result.get("warnings") or []),
+        warnings=warnings,
     )
     if raw:
         outcome = _prepare_raw_result(outcome)

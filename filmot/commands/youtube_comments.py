@@ -1221,7 +1221,9 @@ def _bounded_options(function):
         ),
         click.option(
             "--max-results",
+            "--limit",
             "-n",
+            "max_results",
             default=DEFAULT_COMMENT_RESULTS,
             type=click.IntRange(1, MAX_COMMENT_RESULTS),
             show_default=True,
