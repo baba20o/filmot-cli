@@ -37,6 +37,27 @@ YouTube discovery available when the transcript index has not caught up yet.
 
 ---
 
+## Before Starting a Research Run
+
+Confirm the [active interpreter and installation](docs/CONFIGURATION.md#python-environment-identity),
+then choose the workflow and inspect its scope:
+
+| Need | Starting point |
+| --- | --- |
+| Recent uploads | `yt-search` defaults to seven days and date order; set `--days` explicitly when freshness matters |
+| Evergreen research | Set `--published-after` and `--order relevance`; an early lower bound is still bounded, not all-time coverage |
+| A curated list of IDs | Use the existing [`yt-video --raw` → `download` pipeline](#pipeline-mode), with a deliberate `download -n` budget |
+| Known non-English captions | Request `transcript --lang CODE` or `download --lang CODE`; discovery language does not select captions |
+| An ID starting with `-` | Put all options first, then `--`, then positional IDs; use `--video=-ID` for an option value |
+| Programmatic auditing | Check exit status and `_filmot` diagnostics before rows; saved caption language is `metadata.language` |
+
+`search -n` aliases `--limit`/`--top`; the bounded `yt-search`, playlist,
+comment, and reply commands accept `--limit`/`-n`/`--max-results`. Their
+counts have different meanings and bounds; see the [CLI reference](docs/CLI_REFERENCE.md).
+Use the [raw parser map](#raw-parser-map) for command-specific row paths.
+
+---
+
 ## The Killer Feature: Proximity Search (`NEAR/N`)
 
 Before anything else, understand this — **proximity search is what makes this tool categorically different** from YouTube search, Google, or any other tool. It finds the exact moment two concepts are discussed together:
@@ -393,6 +414,13 @@ research library saves use the same record shape. Each save validates its
 record, writes strict JSON to a unique same-directory temporary, flushes and
 `fsync`s it, and atomically replaces the destination, so a failure before that
 replace preserves any existing record.
+
+Acquisition fields are nested, not top-level. Agents auditing saved files
+should read `record["metadata"]["language"]`,
+`record["metadata"]["is_generated"]`, and
+`record["metadata"]["route"]`; Filmot-index acquisitions also retain
+`metadata.transcript_index`. A parser that checks only top-level `language` or
+`lang` will incorrectly report a known language as missing.
 
 After saving, every save path looks up the new records in Filmot's index, one
 `/getvideos` call per 200 videos (2 direct-API credits per call). It fills only
@@ -829,6 +857,9 @@ filmot yt-search "fresh AI safety" --pages 2 --max-results 75 --raw \
 filmot yt-video dQw4w9WgXcQ,aqz-KE-bpKQ --raw \
   | filmot download -t exact-sources -n 2
 
+# Leading-hyphen positional IDs follow -- after every real option
+filmot yt-video --raw -- -UTVQpY8alA -r_uHERwGMw
+
 # A bounded curated playlist exposes a current-video candidate array
 filmot yt-playlist PLAYLIST_ID --pages 1 --max-results 25 --raw \
   | filmot download -t curated-sources -n 10 --dedupe
@@ -838,13 +869,20 @@ filmot yt-playlist PLAYLIST_ID --pages 1 --max-results 25 --raw \
 list: their top-level schemas contain neither `result`, `videos`, nor `items`,
 and they cannot be piped into `download` or persisted as transcript records.
 
-`download` reads only the candidate array and does not check the upstream
-`_filmot.status`. A failed first `yt-video` batch (exit 1, `videos: []`)
-becomes "No videos to download" with exit 0, and a plain shell pipeline reports
-only that last status; a `partial` upstream result is downloaded as the
-incomplete set it contains. In unattended runs, save raw discovery output to a
-file, stop on a nonzero exit, check `_filmot.status`, then redirect the file
-into `download`.
+`download` checks a versioned input's `_filmot.status`. It refuses failed or
+interrupted discovery instead of turning an empty producer array into a clean
+download. A partial producer can supply its usable candidates, but the source
+errors and continuation remain in the download result and make it exit
+nonzero after processing. In unattended runs, retain the raw discovery file
+so its cursor can be inspected and resumed separately.
+
+For known IDs, this is the existing arbitrary-corpus batch path: `yt-video`
+batches metadata reads in groups of at most 50, and `download` acquires the
+selected transcripts sequentially in candidate order. No per-ID shell loop or
+separate importer is needed. Click treats a leading-hyphen positional ID as an
+option unless every real option comes first, followed by `--` and then the
+ID(s). For an option value, `--video=-UTVQpY8alA` is unambiguous; never place
+`--` between an option and its value.
 
 The provider-neutral boundary accepts bare candidate arrays and
 `result`/`videos`/`items` envelopes, normalizes Filmot and YouTube aliases, and
@@ -914,8 +952,9 @@ filmot download -t curated-topic -n 10 --dedupe < playlist-videos.json
 ```
 
 Both commands default to one page and 25 rows; `--pages` accepts 1–100 and
-`--max-results` accepts 1–5000. A playlist-shelf row is one playlist, while a
-playlist row is one ordered item—not necessarily one distinct current video.
+`--max-results`/`-n`/`--limit` accepts 1–5000. A playlist-shelf row is one
+playlist, while a playlist row is one ordered item—not necessarily one
+distinct current video.
 An item can lack a usable ID, a video can appear at several positions, and a
 completed `videos.list` call can omit an ID without explaining why. Preserve
 those distinctions instead of treating the counts as interchangeable or
@@ -949,6 +988,9 @@ filmot yt-comments VIDEO --order relevance --search "open question" \
 # Use comment_threads[].top_level_comment.comment_id, not thread_id
 filmot yt-replies TOP_LEVEL_COMMENT_ID --video VIDEO --raw
 
+# Leading-hyphen option values attach with =; -- is only for positionals
+filmot yt-replies TOP_LEVEL_COMMENT_ID --video=-UTVQpY8alA --raw
+
 # A supported watch URL containing v= and lc= supplies both identities
 filmot yt-replies \
   "https://www.youtube.com/watch?v=VIDEO&lc=TOP_LEVEL_COMMENT_ID"
@@ -956,7 +998,7 @@ filmot yt-replies \
 
 Both commands default to one page, 25 retained rows, a 5-second connect
 timeout, a 20-second read timeout, and two transient retries. Both accept
-`--pages` from 1 through 10, `--max-results`/`-n` from 1 through 500,
+`--pages` from 1 through 10, `--max-results`/`-n`/`--limit` from 1 through 500,
 `--page-token`, positive finite `--connect-timeout` and `--read-timeout`,
 `--retries` from 0 through 5, and `--raw`. `yt-comments` additionally accepts
 `--order time|relevance` (default `time`), `--search`/`--search-terms` with
@@ -972,6 +1014,14 @@ equaled YouTube's reported total in that one response; `subset`, `unknown`, or
 `inconsistent` is not complete. Even an observed-complete preview can change.
 Use the nested top-level comment ID with `yt-replies`, then follow that reply
 cursor's own continuations.
+
+`--search` is YouTube's upstream `searchTerms` filter, not a local full-corpus
+scan, and Filmot has no automatic local fallback. If it fails, an unfiltered
+retry is a different bounded request. A local regex over 30 fetched threads
+can cover only those 30 top-level rows and any requested embedded previews;
+it says nothing about unseen pages or replies that require `yt-replies`.
+Record the fetched-row budget and continuation with any local finding, and do
+not turn zero local matches into a whole-discussion absence claim.
 
 Filmot conservatively estimates one regular YouTube Data API quota unit for
 each `commentThreads.list` or `comments.list` HTTP attempt. A page asks for at
@@ -1289,6 +1339,23 @@ filmot search "нейросеть" --lang ru --full
 filmot research "人工知能" --lang ja --depth 10 --dedupe --sort density
 ```
 
+Search language and transcript acquisition are separate decisions. Discovery
+metadata does not select a caption track. When transcript `--lang` is omitted,
+the route prefers `en`, `en-US`, then `en-GB`; `--lang auto` has no special
+meaning. Request the known source language explicitly:
+
+```bash
+filmot transcript --lang de --save-to german-sources JCZb0dAqgC4
+filmot yt-video ID1,ID2 --raw | filmot download -t spanish-sources --lang es -n 2
+```
+
+If the YouTube route lacks the requested track, it can translate the first
+translatable track into the requested base language. Filmot's subtitle-index
+route cannot translate and must find an indexed matching language. Inspect and
+save the resolved `metadata.language`, `metadata.is_generated`, and
+`metadata.route` instead of treating an audio-language discovery hint as
+caption provenance.
+
 ---
 
 ## Practical Tips
@@ -1352,7 +1419,7 @@ filmot library compare "safety" --sort density
 filmot library context brain-computer-interfaces --format structured
 ```
 
-### Pattern 2: Current Events / Breaking News
+### Pattern 2: Recent vs. Evergreen YouTube Discovery
 ```bash
 # research command auto-scouts YouTube for latest uploads
 filmot research "TOPIC" --scout-days 3 --depth 10
@@ -1362,6 +1429,10 @@ filmot yt-search "TOPIC" --days 3 --max-results 10 \
   --order relevance --show-description --raw > discovery.json
 filmot search 'TOPIC' --start-date 2026-01-01 --end-date 2026-02-01 --full --lang en
 filmot transcript VIDEO_ID --save-to TOPIC --discovery discovery.json
+
+# For older/evergreen discovery, replace the relative default with a lower bound
+filmot yt-search "TOPIC" --published-after 2010-01-01 \
+  --order relevance --limit 25 --raw > evergreen-discovery.json
 ```
 
 **Key insight:** Filmot indexing can lag new uploads. For same-day events,
@@ -1372,13 +1443,19 @@ window; discovery does not guarantee transcript availability.
 Direct `yt-search` defaults to the last 7 days, date order, 25 distinct
 results, one page, and public metadata enrichment; an explicit
 `--published-after` replaces that relative lower bound. The research scout uses
-and records relevance order with 10. Widen explicitly with `--pages` (maximum 10) and
-`--max-results` (maximum 500), or resume an opaque continuation with
+and records relevance order with 10. There is no `--all-time` mode: an early
+explicit lower date is a broad bounded search, not proof of complete YouTube
+coverage. Widen explicitly with `--pages` (maximum 10) and
+`--max-results`/`-n`/`--limit` (maximum 500), or resume an opaque continuation with
 `--page-token`. Each page is another search quota call. Exact RFC3339
 `--published-after`/`--published-before` values freeze the time scope;
 relative `--days` does not. A date-only `--published-before` includes that UTC
 date by sending the next UTC midnight because the API upper bound is exclusive.
 Replay a continuation token only with the exact emitted bounds and filters.
+Human empty-result output reports the effective UTC bounds. In raw output,
+read them from `request`; a clean empty initial result under the implicit seven-day
+window also carries a warning that suggests explicit bounds or relaxed
+filters.
 
 `yt-search --raw` returns one `filmot.result/v1` object with `videos`, the
 credential-free effective `request`, `coverage`, and optional `enrichment`.
@@ -1765,6 +1842,27 @@ state directory. Legacy `.filmot_data/webshare_info.txt`,
 `.filmot_data/webshare_pool.json`, and
 `.filmot_data/webshare_pool_file.json` are migrated non-destructively on first
 use and retained. A custom `WEBSHARE_SESSION_FILE` is not relocated.
+
+### Raw parser map
+
+Always inspect `._filmot.status`, `._filmot.errors[]`, and
+`._filmot.warnings[]` before reading the command-specific rows:
+
+| Command family | Rows to parse |
+| --- | --- |
+| `search` | `.result[]` |
+| `yt-search`, `yt-video`, `yt-playlist` | `.videos[]`; playlist order stays in `.playlist_items[]` |
+| `yt-playlists` | `.playlists[]` (not download candidates) |
+| `yt-comments` | `.comment_threads[]`, then each `.top_level_comment` |
+| `yt-replies` | `.replies[]` |
+| Library and claim list/search/show commands | `.rows[]` |
+| `transcript` | One transcript object with `.segments[]`; saved acquisition fields are under `.metadata` |
+
+An empty row array does not distinguish `empty` from `failed`, `interrupted`,
+or rowless `partial`. Check status and diagnostics first, then the command's
+coverage and continuation. Comment and reply rows intentionally cannot enter
+`download`. See the [raw JSON reference](docs/CLI_REFERENCE.md#raw-json-for-programmatic-access)
+for exact contracts and a defensive parser example.
 
 ### Exit and raw-output contracts
 

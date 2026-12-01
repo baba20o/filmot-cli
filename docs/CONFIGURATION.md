@@ -6,12 +6,59 @@ Use this guide to configure credentials, storage, provider routing, and optional
 transcript services. For command syntax and examples, see the
 [CLI reference](CLI_REFERENCE.md).
 
+- [Python environment identity](#python-environment-identity)
 - [API authentication](#api-authentication)
 - [API providers, routing, and credits](#api-providers-routing-and-credits)
 - [Storage and configuration](#storage-and-configuration)
 - [Dependencies](#dependencies)
 - [AWS Transcribe fallback](#aws-transcribe-fallback)
 - [Webshare proxy pool](#webshare-proxy-pool-transcript-fetching)
+
+## Python environment identity
+
+Python virtual environments are tied to the interpreter and operating system
+that created them. A Windows environment contains `Scripts\python.exe`; a
+Linux, macOS, or WSL environment contains `bin/python`. They are not
+interchangeable. If the same checkout is used from Windows and WSL, use
+separate names such as `.venv-windows` and `.venv-wsl`. Do not delete or
+replace an existing environment merely because it belongs to the other shell.
+Python's [venv documentation](https://docs.python.org/3/library/venv.html)
+also cautions that environments are inherently non-portable.
+
+Before diagnosing an install or reproducing a report, capture the interpreter,
+resolved CLI, imported package, and version from the shell actually running
+Filmot.
+
+Bash, including WSL (replace `python` with `python3` below if that is the only
+name the shell exposes):
+
+```bash
+command -v python || command -v python3
+command -v filmot
+(cd /tmp && python -c 'import sys, filmot; print(sys.executable); print(filmot.__file__)')
+python -m filmot --version
+filmot --version
+```
+
+Windows PowerShell:
+
+```powershell
+(Get-Command python).Source
+(Get-Command filmot).Source
+Push-Location $env:TEMP
+try { python -c "import sys, filmot; print(sys.executable); print(filmot.__file__)" } finally { Pop-Location }
+python -m filmot --version
+filmot --version
+```
+
+Run the import check outside the checkout so the current directory cannot make
+an uninstalled local package look installed. `python -m filmot` explicitly
+binds the CLI to the displayed interpreter and is the reproducible choice when
+multiple installations exist. An editable install can still point that
+interpreter back to this checkout. Conversely, `Get-Command` or `command -v`
+identifies a separate launcher, but a matching version alone does not prove
+that launcher imports the same package path. Record the interpreter/package
+pair and launcher/version pair without changing either environment.
 
 ## API Authentication
 

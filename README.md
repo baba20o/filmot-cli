@@ -60,6 +60,14 @@ python -m pip install -e .
 filmot --help
 ```
 
+A virtual environment created by Windows has `.venv\Scripts`, while one
+created by Linux, macOS, or WSL has `.venv/bin`. Do not treat one as the
+other—or delete an existing environment just because its layout differs. If
+you use both Windows and WSL in this checkout, create separately named
+environments and confirm which interpreter, package, and `filmot` executable
+the active shell resolves. See [Python environment
+identity](https://github.com/baba20o/filmot-cli/blob/main/docs/CONFIGURATION.md#python-environment-identity).
+
 You can also run `python -m filmot` or `python main.py` from this checkout.
 For a direct-Python setup without installing the package, install
 `requirements.txt` first. Development and distribution instructions are in
@@ -124,6 +132,33 @@ Proximity and title expressions are explained in the
 [query syntax reference](https://github.com/baba20o/filmot-cli/blob/main/docs/CLI_REFERENCE.md#query-syntax-full-text-operators).
 The title constraint narrows matches; it does not establish topical relevance.
 
+### Choose a recent or historical discovery window
+
+```bash
+# Recent discovery with a three-day window (default: seven days)
+filmot yt-search "battery recycling" --days 3 --order date --limit 10
+
+# Broad historical discovery, still bounded by an explicit lower date
+filmot yt-search "battery recycling" --published-after 2010-01-01 \
+  --order relevance --limit 25 --raw
+```
+
+`yt-search` has no `--all-time` mode. The second command is a broad bounded
+search, not proof of complete YouTube coverage. For non-English transcript
+acquisition, request the language explicitly; discovery metadata does not pick
+a caption track and `--lang auto` is not a special mode:
+
+```bash
+filmot transcript --lang de --save-to german-sources JCZb0dAqgC4
+```
+
+See [YouTube
+discovery](https://github.com/baba20o/filmot-cli/blob/main/docs/CLI_REFERENCE.md#search-recent-youtube-uploads)
+and [transcript
+acquisition](https://github.com/baba20o/filmot-cli/blob/main/docs/CLI_REFERENCE.md#download-transcripts)
+for effective bounds, route-specific translation behavior, and saved
+provenance.
+
 ### Build and inspect a research library
 
 ```bash
@@ -149,6 +184,10 @@ filmot titles sqlite --pages 1 --output exports/sqlite.jsonl
 filmot subtitle-export '"sqlite wal"' --pages 1 --output exports/matches.csv
 
 filmot titles '"battery recycling"' --raw | filmot download -t battery-recycling -n 10
+
+# Known IDs already have a batch path; transcript acquisition follows in order
+filmot yt-video dQw4w9WgXcQ,aqz-KE-bpKQ --raw \
+  | filmot download -t exact-sources -n 2
 ```
 
 `download -n` selects the first N input candidates before checking for existing
