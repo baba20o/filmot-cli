@@ -3,7 +3,7 @@
 [Quick start](../README.md#quick-start) · [CLI reference](CLI_REFERENCE.md) · [Official Filmot API](https://filmot.com/api-documentation)
 
 Use this guide to configure credentials, storage, provider routing, and optional
-transcript services. For command syntax and examples, see the
+transcript and media tools. For command syntax and examples, see the
 [CLI reference](CLI_REFERENCE.md).
 
 - [Python environment identity](#python-environment-identity)
@@ -11,6 +11,7 @@ transcript services. For command syntax and examples, see the
 - [API providers, routing, and credits](#api-providers-routing-and-credits)
 - [Storage and configuration](#storage-and-configuration)
 - [Dependencies](#dependencies)
+- [Video compilation tools](#video-compilation-tools)
 - [AWS Transcribe fallback](#aws-transcribe-fallback)
 - [Webshare proxy pool](#webshare-proxy-pool-transcript-fetching)
 
@@ -192,6 +193,7 @@ state:
 | Kind | Default location | Override |
 | --- | --- | --- |
 | Transcripts, research libraries, claim events, echo-analysis artifacts, watchlists, and session ledgers | `<current directory>/.filmot_data` | `FILMOT_DATA_DIR` |
+| Compilation MP4, plan, source index, and media work directory | Beside `compilation.mp4` in the current directory for a new plan | `compile --output`; `--plan` can relocate the plan |
 | Per-user configuration and proxy credentials | Windows `%APPDATA%\filmot`; macOS `~/Library/Application Support/filmot`; Linux `${XDG_CONFIG_HOME:-~/.config}/filmot` | `FILMOT_CONFIG_DIR` |
 | Per-user mutable state, including proxy health and rate limiting | Windows `%LOCALAPPDATA%\filmot`; macOS `~/Library/Application Support/filmot`; Linux `${XDG_STATE_HOME:-~/.local/state}/filmot` | `FILMOT_STATE_DIR` |
 | Response cache | Native per-user cache directory (`%LOCALAPPDATA%`, `~/Library/Caches`, or `${XDG_CACHE_HOME:-~/.cache}`) under `filmot` | `FILMOT_CACHE_DIR` |
@@ -210,7 +212,7 @@ the same way.
 
 Activity logging accepts a shared investigation identity through
 `filmot --session NAME COMMAND ...` or `FILMOT_SESSION`. Research, search,
-transcript, download, channel-download, and claim mutations also accept a local
+transcript, download, compile, channel-download, and claim mutations also accept a local
 `--session` flag. The nearest explicit flag wins over a parent flag, then the
 environment default. Without either, existing topic/date routing applies
 (including a search's `--bulk-download TOPIC[:N]` destination). The investigation
@@ -240,11 +242,50 @@ the database.
 | Package | Purpose |
 |---------|---------|
 | `boto3` | AWS Transcribe fallback |
-| `yt-dlp` | Audio download for AWS fallback |
+| `yt-dlp` | Video download for compilations; audio download for AWS fallback |
 
 The standard installation installs the required Python packages. The optional
-`aws` extra installs `boto3` and `yt-dlp`; its system tools and configuration are
-described below.
+`media` extra installs the video downloader; `aws` installs `boto3` and yt-dlp
+for transcription fallback. Both workflows also need external media binaries.
+
+## Video compilation tools
+
+From the repository root, install the optional downloader:
+
+```bash
+python -m pip install -e '.[media]'
+```
+
+Install the **FFmpeg and ffprobe binaries** separately using the packages or
+builds linked by [FFmpeg](https://ffmpeg.org/download.html). Both must be on
+`PATH` in the shell that runs Filmot. The build must support H.264 encoding
+through `libx264` and AAC audio encoding. A Python package named `ffmpeg` does
+not provide these executables.
+
+```bash
+ffmpeg -version
+ffprobe -version
+yt-dlp --version
+```
+
+Filmot itself supports Python 3.9+. Current yt-dlp supports Python 3.11+, so
+the `media` extra installs it only on Python 3.11+. With Filmot on Python 3.9
+or 3.10, put a current standalone yt-dlp executable on `PATH`. The extra also
+includes yt-dlp's default support packages, including its EJS components.
+For full YouTube support, install a supported JavaScript runtime. Compilation
+selects an available Deno, Node, Bun, or QuickJS runtime. Follow
+[yt-dlp's dependency instructions](https://github.com/yt-dlp/yt-dlp#dependencies)
+for the current requirements.
+
+Compilation requires yt-dlp 2025.11.12 or newer. Before a new search-and-render
+run spends Filmot credits, it checks that downloader version, the JavaScript
+runtime's availability, working ffprobe, and FFmpeg's `libx264`/AAC encoders.
+
+`compile --dry-run` only creates or previews a plan and does not need these tools.
+Rendering an existing plan whose clips all use local `source_path` files
+requires FFmpeg and ffprobe, without yt-dlp or a Filmot API key. Compilation
+does not use AWS Transcribe or require a YouTube Data API key. See
+[video compilations](COMPILATIONS.md) for the complete workflow.
 
 ## AWS Transcribe fallback
 

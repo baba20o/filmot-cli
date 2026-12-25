@@ -31,6 +31,7 @@ library. The indexed transcript search is powerful because:
 6. You can compare full saved transcripts for possible shared lineage
 7. You can keep a strict claim/evidence register with explicit human assessments
 8. You can route follow-up searches into named, resumable investigation sessions
+9. You can compile video clips around a quote while retaining source timestamps
 
 **Think of it as:** Google for what people *say* in YouTube videos, with direct
 YouTube discovery available when the transcript index has not caught up yet.
@@ -252,6 +253,40 @@ relationship in the source material.
 ```
 
 ---
+
+## Video compilations
+
+Use `compile` to turn exact-phrase subtitle matches into contextual video
+clips. It quotes the phrase for Filmot automatically; pass ordinary text,
+without `NEAR/N` or `OR` operators:
+
+```bash
+# Search once and inspect the editable plan before any media work
+filmot compile "there is no silver bullet" --pages 1 --max-clips 10 --dry-run --output exports/compilation.mp4 --raw
+
+# Render or resume the plan without repeating the search
+filmot compile --resume exports/compilation.plan.json --output exports/compilation.mp4 --raw
+```
+
+Keep the plan as the selection record. Its clips preserve the original match
+timestamps, timing basis, text, source IDs, and requested context windows.
+Reorder or remove clips, adjust their `start_seconds`/`end_seconds`, or supply
+a local `source_path` before resuming. Do not reconstruct clip times from
+pretty-printed timestamps or YouTube links, which can discard fractions or
+point to the first context line instead of the match.
+
+`--max-clips` limits merged windows, not API requests; `--pages` bounds the
+search. Automatic and manual subtitles are separate search modes. The plan
+describes the retrieved index slice and its warnings, not exhaustive YouTube
+coverage. Subtitle-derived boundaries remain approximate even when FFmpeg
+cuts precisely at the requested time.
+
+Inspect `_filmot.status` and the per-clip failures in raw output. A partial
+compilation can contain valid clips while omitting unavailable sources. Keep
+the `.sources.json` sidecar with the MP4 so original source times remain
+available; use the saved plan to retry. Media processing caches full source
+videos, so context duration is not a download-size limit. Setup, artifact
+contracts, and recovery details are in [Video compilations](docs/COMPILATIONS.md).
 
 ## Search Command
 

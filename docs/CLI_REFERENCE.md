@@ -8,11 +8,39 @@ Browse this reference:
 - [YouTube discovery](#search-recent-youtube-uploads), [video metadata](#get-filmot-video-metadata), [transcripts](#download-transcripts), [pipeline downloads](#pipeline-download)
 - [Metadata maintenance](#saved-youtube-metadata-lifecycle), [library](#transcript-library), [claims](#claims-and-evidence), [sessions](#research-sessions)
 - [Channel analytics](#channel-profiles-and-analytics), [discovery and exports](#discovery-searches), [channel corpus](#channel-corpus-download--mine-channel-uploads)
+- [Video compilations](#video-compilations)
 - [Advanced commands](#advanced-features), [agent workflows](#ai-agent-integration), [raw JSON](#raw-json-for-programmatic-access)
 
 ## Usage
 
 > **Note:** If installed with `pip install -e .`, replace `python main.py` with `filmot` in all examples below.
+
+### Video compilations
+
+`compile` searches an exact phrase, saves an editable clip plan, downloads
+source footage, and assembles an MP4 with a source index and chapters:
+
+```bash
+filmot compile "there is no silver bullet" --before 60 --after 60 --max-clips 10 --output exports/compilation.mp4
+
+# Preview the clip plan; this still makes the bounded Filmot search
+filmot compile "there is no silver bullet" --dry-run --output exports/preview.mp4
+
+# Render an existing plan or resume interrupted media work; no Filmot search
+filmot compile --resume exports/preview.plan.json --output exports/preview.mp4
+```
+
+The phrase argument is quoted automatically for Filmot's exact-phrase search;
+it is not a general search expression. Search defaults to one page and
+automatic subtitles. `--pages` bounds fetched pages and `--max-clips` bounds
+the selected windows after overlapping windows from the same source merge.
+The default context is 60 seconds before and after the subtitle match.
+
+`--dry-run` needs no media tools. Rendering uses optional yt-dlp plus FFmpeg
+and ffprobe. Source videos are downloaded in full and cached; partial footage
+downloads are not part of this version. The
+[compilation guide](COMPILATIONS.md) covers all options, setup, saved-search
+input, local footage, timing qualifications, artifacts, and failure behavior.
 
 ### Research a Topic (One Command)
 
@@ -1965,7 +1993,13 @@ retain their useful top-level domain keys and add `_filmot` metadata containing
 `schema`, `command`, `status`, `errors`, and `warnings`. For `search`, the
 payload is the processed response after channel validation, client-side
 filtering/ranking, `--limit`, and `--max-hits`, with explicit scope metadata; it is not an
-untouched copy of the upstream API payload.
+untouched copy of the upstream API payload. `query` records the requested
+expression and `effective_query` records the expression used after any client
+rewrite. `effective_filters.manual_subs` distinguishes manual from automatic
+subtitle search alongside the effective language, title and channel filters.
+This provenance lets `compile --from-search` check a saved search's phrase and
+retain its scope. Older raw responses without query provenance are accepted
+with an explicit unverified-query warning.
 
 Inspect `._filmot.status`, `._filmot.errors[]`, and
 `._filmot.warnings[]` before interpreting any domain rows. The common row
@@ -2018,6 +2052,12 @@ while `filmot sessions NAME --summary --raw` uses `summary`. Every replayed
 session entry is itself a `filmot.event/v1` record with the same
 command/status/data/errors/warnings vocabulary. Raw mode does not change a
 command's persistence or logging behavior.
+
+`compile --raw` includes the clip plan, plan/output paths, and a `resume_argv`
+array. After media work it adds rendered/failed clip counts, output timeline
+rows, and the source-index path. Partial searches or clip failures produce a
+`partial` outcome; a preview or an empty selection does not create an MP4.
+See [video compilations](COMPILATIONS.md) for artifact and resume behavior.
 
 `research --raw` returns the run ID, topic, selected/downloaded/skipped/failed
 counts, probe counts, source inventory, and routing plan, plus `_filmot` status

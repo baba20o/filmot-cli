@@ -16,6 +16,13 @@ recorded in `docs/FIELD_TEST_LOG.md`.
 
 ### Added
 
+- `compile` builds contextual video compilations from exact-phrase Filmot
+  matches. It saves editable clip plans, merges overlapping source windows,
+  supports saved-search input and local footage, and resumes media work from
+  cached source videos and normalized clips. FFmpeg produces MP4 output with
+  chapters and a source/timeline sidecar; partial runs report omitted clips.
+  The optional `media` extra installs the downloader. See the
+  [compilation guide](docs/COMPILATIONS.md) for setup and timing limits.
 - OpenAPI field selection for `titles`, `find-channels`, and `channel-videos`
   through `--columns`/`--all`, including subtitle-specific limits and channel
   listing `--lang`. Title searches request all non-subtitle metadata by default.
@@ -337,6 +344,11 @@ recorded in `docs/FIELD_TEST_LOG.md`.
 
 ### Fixed
 
+- Raw `search` results now preserve requested/effective query provenance and
+  the manual-subtitle selection, allowing saved-search compilation to validate
+  its phrase and retain the original scope.
+- The proxy credential-storage regression uses longer credential sentinels to
+  avoid incidental two-byte matches in SQLite files; runtime behavior is unchanged.
 - Documentation now separates a concise quick-start README from the command and
   configuration references, clarifies request/selection budgets and metadata
   behavior, and documents optional AWS audio-tool prerequisites.

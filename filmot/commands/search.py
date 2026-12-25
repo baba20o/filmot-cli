@@ -571,6 +571,12 @@ def search(query: str, lang: str, page: int, pages: int, candidate_pool: int,
             )
 
         output_results: SearchResultData = dict(results)
+        output_results["query"] = query
+        rewrite = getattr(client, "last_query_rewrite", None)
+        output_results["effective_query"] = (
+            rewrite["to"] if isinstance(rewrite, dict) and isinstance(rewrite.get("to"), str)
+            else query
+        )
         output_videos = _result_videos(results)
         if limit is not None:
             output_videos = output_videos[:limit]
@@ -593,6 +599,7 @@ def search(query: str, lang: str, page: int, pages: int, candidate_pool: int,
             "resolved_channels": resolved_channels,
             "title": title,
             "lang": lang,
+            "manual_subs": manual_subs,
         }
         outcome = CommandResult(
             command="search",
@@ -618,10 +625,7 @@ def search(query: str, lang: str, page: int, pages: int, candidate_pool: int,
             topic=resolved_session,
             data={
                 "query": query,
-                "effective_query": (
-                    client.last_query_rewrite["to"]
-                    if client.last_query_rewrite else query
-                ),
+                "effective_query": output_results["effective_query"],
                 "lang": lang,
                 "page": page or 1,
                 "pages": scope["pages_fetched"],

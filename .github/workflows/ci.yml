@@ -48,6 +48,11 @@ jobs:
           python -c "import filmot; from filmot.cli import cli; assert cli"
           filmot --help >/dev/null
 
+      - name: Install media tools for offline compilation tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg
+
       - name: Run test suite
         run: python -m pytest -q
 

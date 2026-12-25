@@ -21,6 +21,15 @@ For manual API use, follow [Filmot's official API documentation](https://filmot.
 copy `.env.example` to `.env`, and set your own `FILMOT_API_KEY`.
 Keep examples as placeholders, and use explicit request budgets for live checks.
 
+Compilation tests cover planning and subprocess behavior offline. For the
+local media integration checks, install FFmpeg and ffprobe with `libx264` and
+AAC support on `PATH`; they generate small synthetic videos and do not
+download YouTube footage. Checks that need those binaries skip when they are
+unavailable. Downloader setup for manual use is documented under
+[video compilation tools](docs/CONFIGURATION.md#video-compilation-tools).
+Ubuntu CI installs FFmpeg so these render checks run on both supported Python
+matrix entries rather than silently skipping.
+
 ## Project map
 
 This selected map covers the main implementation and documentation entry
@@ -34,6 +43,7 @@ workflow; it is not an exhaustive file listing.
 | Configuration and transport | `filmot/config.py`, `environment.py` and `paths.py` load settings and locate storage. `api.py`, `api_providers.py`, `api_usage.py` and `api_contract.py` handle Filmot requests, routing, accounting and response validation. |
 | Discovery and channel intelligence | `filmot/discovery.py` normalizes candidates; `discovery_search.py` and `channel_intel.py` support discovery and channel workflows exposed by `commands/discovery.py` and `commands/channel.py`. |
 | Transcript acquisition | `filmot/transcript.py`, `_transcript_worker.py` and `_process.py` bound acquisition; `index_transcript.py` reads Filmot's subtitle index; `proxy_pool.py` manages proxy health; `aws_transcribe.py` provides the optional AWS fallback. |
+| Video compilations | `filmot/compilation.py` validates and builds editable clip plans; `compilation_media.py` downloads, probes, caches, normalizes and joins footage; `commands/compilation.py` exposes the `compile` workflow. |
 | Metadata and saved research | `filmot/filmot_metadata.py` normalizes Filmot fields; `video_metadata.py` coordinates enrichment; `library.py` stores records and metadata lifecycle state. `passages.py`, `analysis.py`, `claims.py`, `ledger.py` and `session_context.py` support passage reading, comparison, evidence and sessions. |
 | YouTube providers and channel corpus | `filmot/youtube_search.py`, `youtube_resources.py`, `youtube_comments.py` and `youtube_api_support.py` implement bounded public API reads. `channel_dl.py` resolves channels and manages uploads enumeration and corpus storage. |
 | Tests and fixtures | `tests/` contains the offline regression suite, `tests/helpers/` its subprocess helpers, and `tests/fixtures/filmot_api/` sanitized recorded provider responses. |
@@ -49,6 +59,7 @@ The maintained documentation entry points are:
 | [Agent usage](AGENTS_README.md) and [research guide](docs/AGENTS_RESEARCH_GUIDE.md) | Agent workflows, source assessment and verification. |
 | [Filmot API coverage](docs/FILMOT_API_COVERAGE.md) | Audited schema coverage, enrichment behavior and deliberate limits; separate from live-provider verification. |
 | [Local passages](docs/LOCAL_PASSAGES.md) | Reading bounded time windows from saved transcripts, with timing and output limits. |
+| [Video compilations](docs/COMPILATIONS.md) | Exact-phrase clip planning, media dependencies, local footage, rendering and recovery. |
 | [YouTube API behavior](docs/YOUTUBE_API.md) and [roadmap](docs/YOUTUBE_ROADMAP.md) | Shipped API boundaries and future endpoint opportunities. |
 | [Next slice](docs/NEXT-SLICE.md) | Historical September implementation scope with a follow-up backlog and later audit notes; not a complete current feature inventory. |
 | [Feature plan](docs/AGENT_FEATURES_PLAN.md) and [field-test log](docs/FIELD_TEST_LOG.md) | Historical plans and recorded research/test observations. |
@@ -61,7 +72,7 @@ The maintained documentation entry points are:
 | `filmot/`, scripts, tests, and sanitized test fixtures | `.env` and its local variants, keys, certificates, proxy lists |
 | README, guides in `docs/`, this guide, and `.env.example` | `context/`, `Insights/`, `custom_searches/`, `findings/` |
 | Package metadata, license, changelog, CI configuration | `.filmot_data/`, `.filmot_cache/`, databases and their journals |
-| Reviewed sample files under `tests/fixtures/` | `exports/`, generated JSON/JSONL/CSV, subtitle files and ZIP exports |
+| Reviewed sample files under `tests/fixtures/` | `exports/`, generated JSON/JSONL/CSV, subtitle files, ZIP exports, rendered media and `.filmot-work/` directories |
 | Shared product documentation | Virtual environments, build output, test/type-check caches and editor state |
 
 Put local exports under `exports/`, including Markdown and text exports that
