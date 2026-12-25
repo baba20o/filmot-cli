@@ -904,12 +904,17 @@ filmot yt-playlist PLAYLIST_ID --pages 1 --max-results 25 --raw \
 list: their top-level schemas contain neither `result`, `videos`, nor `items`,
 and they cannot be piped into `download` or persisted as transcript records.
 
-`download` checks a versioned input's `_filmot.status`. It refuses failed or
-interrupted discovery instead of turning an empty producer array into a clean
-download. A partial producer can supply its usable candidates, but the source
-errors and continuation remain in the download result and make it exit
-nonzero after processing. In unattended runs, retain the raw discovery file
-so its cursor can be inspected and resumed separately.
+`download` checks a versioned input's `_filmot.status` before any transcript
+request. It refuses failed or interrupted discovery with exit 1 instead of
+turning an empty producer array into a clean download. A partial producer can
+supply its usable candidates, but the source errors and continuation remain in
+the download result and make it exit nonzero after processing, so a nonzero
+exit can follow saved transcripts. Bare arrays and envelopes without `_filmot`,
+such as the `search-all --output ... --format json` file above, are not
+status-checked; that file marks incompleteness in its top-level `partial`
+field. A plain shell pipeline reports only `download`'s exit status. In
+unattended runs, retain the raw discovery file so its status can be checked
+and its cursor can be inspected and resumed separately.
 
 For known IDs, this is the existing arbitrary-corpus batch path: `yt-video`
 batches metadata reads in groups of at most 50, and `download` acquires the
@@ -942,7 +947,8 @@ filmot yt-search "fresh topic" --raw > discovery.json
 filmot transcript VIDEO_ID --save-to TOPIC --discovery discovery.json
 ```
 
-`--discovery` selects exactly one matching ID, hashes the supplied bytes into
+`--discovery` rejects an artifact whose `_filmot.status` is `failed` or
+`interrupted`, selects exactly one matching ID, hashes the supplied bytes into
 a `sha256:` discovery reference, and never infers metadata from adjacent
 session history. New records keep the supplied metadata. On existing records,
 Filmot-provider candidates use atomic fill-only enrichment. Direct-YouTube
