@@ -8,11 +8,39 @@ Browse this reference:
 - [YouTube discovery](#search-recent-youtube-uploads), [video metadata](#get-filmot-video-metadata), [transcripts](#download-transcripts), [pipeline downloads](#pipeline-download)
 - [Metadata maintenance](#saved-youtube-metadata-lifecycle), [library](#transcript-library), [claims](#claims-and-evidence), [sessions](#research-sessions)
 - [Channel analytics](#channel-profiles-and-analytics), [discovery and exports](#discovery-searches), [channel corpus](#channel-corpus-download--mine-channel-uploads)
+- [Video compilations](#video-compilations)
 - [Advanced commands](#advanced-features), [agent workflows](#ai-agent-integration), [raw JSON](#raw-json-for-programmatic-access)
 
 ## Usage
 
 > **Note:** If installed with `pip install -e .`, replace `python main.py` with `filmot` in all examples below.
+
+### Video compilations
+
+`compile` searches an exact phrase, saves an editable clip plan, downloads
+source footage, and assembles an MP4 with a source index and chapters:
+
+```bash
+filmot compile "there is no silver bullet" --before 60 --after 60 --max-clips 10 --output exports/compilation.mp4
+
+# Preview the clip plan; this still makes the bounded Filmot search
+filmot compile "there is no silver bullet" --dry-run --output exports/preview.mp4
+
+# Render an existing plan or resume interrupted media work; no Filmot search
+filmot compile --resume exports/preview.plan.json --output exports/preview.mp4
+```
+
+The phrase argument is quoted automatically for Filmot's exact-phrase search;
+it is not a general search expression. Search defaults to one page and
+automatic subtitles. `--pages` bounds fetched pages and `--max-clips` bounds
+the selected windows after overlapping windows from the same source merge.
+The default context is 60 seconds before and after the subtitle match.
+
+`--dry-run` needs no media tools. Rendering uses optional yt-dlp plus FFmpeg
+and ffprobe. Source videos are downloaded in full and cached; partial footage
+downloads are not part of this version. The
+[compilation guide](COMPILATIONS.md) covers all options, setup, saved-search
+input, local footage, timing qualifications, artifacts, and failure behavior.
 
 ### Research a Topic (One Command)
 
@@ -163,19 +191,32 @@ filmot yt-search "battery recycling" --pages 3 --max-results 120 --raw
 filmot yt-search "battery recycling" \
   --published-after 2026-09-10T14:30:00Z \
   --published-before 2026-09-12T14:30:00Z --no-enrich --raw
+
+# Search broadly across older uploads, but keep an explicit lower bound
+filmot yt-search "battery recycling" --published-after 2010-01-01 \
+  --order relevance --limit 25 --raw
 ```
 
 `yt-search` defaults to the last 7 days, `--order date --max-results 25
 --pages 1 --enrich`; an explicit `--published-after` replaces that relative
 lower bound. The research scout deliberately records and uses relevance order
-with a 10-result budget. `--max-results` is the distinct-result budget across pages,
-not a claim about all matches. Each requested page is another `search.list`
-call. `--page-token` resumes from an opaque `nextPageToken`, while
+with a 10-result budget. `--max-results`, `-n`, and `--limit` are aliases for
+the distinct-result budget across pages, not a claim about all matches. There
+is no `--all-time` switch: use an explicit early `--published-after` value for
+a broad but still bounded historical search. Each requested page is another
+`search.list` call. `--page-token` resumes from an opaque `nextPageToken`, while
 `--published-after` and `--published-before` accept either a date or an exact
 RFC3339 timestamp. Because YouTube's upper bound is exclusive, a date-only
 `--published-before` includes that UTC date by sending the next UTC midnight.
 Replay a continuation token with the exact bounds and filters recorded beside
 it.
+
+For a clean empty result, human output shows the effective UTC lower and upper
+bounds rather than merely repeating `--days`. Raw output always records those
+bounds in `request`; a clean empty initial search that used the implicit
+seven-day default also includes a warning suggesting explicit bounds or relaxed filters. An
+empty bounded search is still an observation about that request, not evidence
+that YouTube has no matching video.
 
 With `--raw`, the command emits one `filmot.result/v1` object with `videos`, the
 credential-free effective `request`, token-based `coverage`, and `enrichment`
@@ -233,6 +274,9 @@ filmot yt-video dQw4w9WgXcQ,aqz-KE-bpKQ --raw > exact-videos.json
 # Fetch metadata, acquire the transcripts separately, and register lifecycle data
 filmot yt-video dQw4w9WgXcQ,aqz-KE-bpKQ --raw \
   | filmot download -t exact-sources -n 2
+
+# A leading-hyphen positional ID must follow the end-of-options separator
+filmot yt-video --raw -- -UTVQpY8alA -r_uHERwGMw
 ```
 
 Input is validated and deduplicated before quota is spent, then requested in
@@ -243,6 +287,16 @@ warnings, and typed errors. `observed` means YouTube returned the resource;
 `unprocessed` means its batch did not complete. Earlier successful batches are
 preserved if a later batch fails. Counts preserve observed zero separately
 from missing values.
+
+The `yt-video ... --raw | filmot download ...` recipe is the existing batch
+path for a curated list of IDs: metadata calls are batched, then `download`
+acquires the selected transcripts sequentially. A separate importer or a
+per-ID shell loop is not required.
+
+Click otherwise reads a leading-hyphen positional ID as an option. Put every
+real option first, then `--`, then one or more positional IDs as shown above.
+For an option value, `--video=-UTVQpY8alA` is the unambiguous form. Do not put
+`--` between an option and its value.
 
 ### Inspect Public YouTube Comments and Replies
 
@@ -262,6 +316,9 @@ filmot yt-comments VIDEO_ID --order relevance \
 # Retrieve replies through their own cursor; --video adds canonical source URLs
 filmot yt-replies TOP_LEVEL_COMMENT_ID --video VIDEO_ID --raw
 
+# A leading-hyphen option value attaches with = (it is not positional)
+filmot yt-replies TOP_LEVEL_COMMENT_ID --video=-UTVQpY8alA --raw
+
 # A supported watch URL containing both v= and lc= supplies both identities
 filmot yt-replies \
   "https://www.youtube.com/watch?v=VIDEO_ID&lc=TOP_LEVEL_COMMENT_ID"
@@ -269,8 +326,8 @@ filmot yt-replies \
 
 Both commands default to one page, 25 rows, a 5-second connect timeout, a
 20-second read timeout, and two transient retries. `--pages` accepts 1–10,
-`--max-results`/`-n` accepts 1–500, and `--page-token` resumes the matching
-cursor. `yt-comments` additionally accepts `--order time|relevance` (default
+`--max-results`/`-n`/`--limit` accepts 1–500, and `--page-token` resumes the
+matching cursor. `yt-comments` additionally accepts `--order time|relevance` (default
 `time`), `--search`/`--search-terms`, and `--replies none|preview` (default
 `none`). `yt-replies --video` is optional video context for canonical links;
 it does not widen the parent-comment request. Replay a continuation with the
@@ -286,6 +343,15 @@ YouTube's reported reply count; otherwise use `yt-replies` and follow its
 continuations until `coverage.stopping_reason=exhausted`. The upstream
 discussion can change between pages, so exhaustion is an observation, not a
 permanent snapshot.
+
+`yt-comments --search` sends `searchTerms` to YouTube; Filmot has no automatic
+local fallback. If an upstream search request fails, retrying without
+`--search` is a different query. Filtering that unfiltered response locally
+can cover only the fetched `comment_threads`, plus embedded reply previews
+when `--replies preview` was requested—not unseen pages or independently
+paginated replies. Follow `continuation` and use `yt-replies` when that wider
+bounded coverage matters; zero local matches do not establish absence from the
+whole discussion.
 
 `yt-comments --raw` exposes `provider`, `video_id`, `comment_threads`,
 `replies_mode`, `availability`, `request`, `coverage`, `api_calls`, `quota`,
@@ -346,13 +412,13 @@ filmot yt-playlist PLAYLIST_ID --pages 1 --max-results 25 --raw \
   | filmot download -t curated-topic -n 10 --dedupe
 ```
 
-`--pages` accepts 1–100 and `--max-results` accepts 1–5000. The latter is a
-playlist-row budget across pages: it counts playlists for `yt-playlists` and
-ordered playlist items for `yt-playlist`, not necessarily unique current
-videos. `--page-token` resumes the same channel or playlist with the same
-bounds. When another page is available, human output prints a directly
-copyable command and raw output includes the same argument vector under
-`continuation.argv`.
+`--pages` accepts 1–100 and `--max-results`/`-n`/`--limit` accepts 1–5000. The
+latter is a playlist-row budget across pages: it counts playlists for
+`yt-playlists` and ordered playlist items for `yt-playlist`, not necessarily
+unique current videos. `--page-token` resumes the same channel or playlist
+with the same bounds. When another page is available, human output prints a
+directly copyable command and raw output includes the same argument vector
+under `continuation.argv`.
 
 The `yt-playlist --raw` result contains both the full ordered
 `playlist_items` slice and a pipeline-compatible `videos` array. Repeated
@@ -529,7 +595,7 @@ filmot search "cobalt" --title 'deep sea (mining | extraction)'
 | `--max-query-time` | Max query time (4-15000 ms) | `--max-query-time 5000` |
 | `--hit-format` | 0=context snippets, 1=full lines | `--hit-format 1` |
 | `--full` | Show all non-duplicate hit snippets returned for displayed videos on fetched candidate pages; duplicate segments may be collapsed and no extra pages are fetched | `--full` |
-| `--limit`, `--top` | Maximum video results to display/output | `--limit 20` |
+| `--limit`, `--top`, `-n` | Maximum video results to display/output | `--limit 20` |
 | `--max-hits` | Maximum hit details displayed per video | `--max-hits 5` |
 | `--context` | Characters of context per side in snippets (default 50; minimum 0) | `--context 200` |
 | `--raw` | Emit one JSON value after parsing on normal completion, including runtime/API errors | `--raw` |
@@ -655,7 +721,24 @@ filmot transcript VIDEO_ID --fallback --full
 
 # Take the transcript from Filmot's subtitle index, without contacting YouTube
 filmot transcript VIDEO_ID --source filmot
+
+# Request a non-English caption language explicitly
+filmot transcript --lang de --save-to german-sources JCZb0dAqgC4
+
+# For a positional ID beginning with a hyphen, put options before --
+filmot transcript --full -- -UTVQpY8alA
 ```
+
+Transcript language selection is separate from discovery language metadata.
+When `--lang` is omitted, acquisition prefers `en`, `en-US`, then `en-GB`;
+`--lang auto` is not a special original-language mode. On the YouTube route,
+a missing requested track can be satisfied by translating the first
+translatable track into the requested base language. Filmot's subtitle-index
+route cannot translate and needs a matching indexed language. Consequently,
+an explicit `--lang de` or `--lang es` is the predictable choice for a known
+non-English source, while the resulting metadata—not a discovery hint—records
+what was actually acquired. The same `--lang` option is available on pipeline
+`download`.
 
 #### Transcripts from Filmot's index
 
@@ -705,7 +788,13 @@ Without it, `--fallback` stops before downloading any audio.
 Library saves retain the complete text plus any source caption segments and
 their timestamps. Filmot also normalizes citation-ready source metadata such
 as the video ID, URL, title, channel, publication date, views, and acquisition
-source when those fields are available. Older text-only records are normalized
+source when those fields are available. Acquisition provenance is nested in
+the saved record: read `record["metadata"]["language"]`,
+`record["metadata"]["is_generated"]`, and
+`record["metadata"]["route"]`. There are no duplicate top-level language
+fields. `language` is the resolved caption language, `is_generated` describes
+the selected caption track, and `route` records the acquisition path; index
+acquisitions additionally retain `metadata.transcript_index`. Older text-only records are normalized
 to the current read shape in memory, with an empty segment list; they are not
 rewritten merely because they were read. For `transcript --grep`, Filmot reuses
 one unambiguous language-compatible local record before configuring external
@@ -812,6 +901,11 @@ filmot yt-video dQw4w9WgXcQ,aqz-KE-bpKQ --raw \
 filmot yt-playlist PLAYLIST_ID --pages 1 --max-results 25 --raw \
   | filmot download -t curated-sources -n 10 --dedupe
 ```
+
+For known IDs, `yt-video` batches metadata reads in groups of at most 50 and
+`download` then acquires transcripts sequentially in candidate order. This is
+the existing arbitrary-corpus batch path; use `download --lang CODE` when the
+batch shares a known caption language.
 
 The download boundary normalizes the complete candidate batch before opening
 transcript routes or mutating the library. It understands Filmot's
@@ -1899,7 +1993,34 @@ retain their useful top-level domain keys and add `_filmot` metadata containing
 `schema`, `command`, `status`, `errors`, and `warnings`. For `search`, the
 payload is the processed response after channel validation, client-side
 filtering/ranking, `--limit`, and `--max-hits`, with explicit scope metadata; it is not an
-untouched copy of the upstream API payload. `video` uses `videos`, `channels`
+untouched copy of the upstream API payload. `query` records the requested
+expression and `effective_query` records the expression used after any client
+rewrite. `effective_filters.manual_subs` distinguishes manual from automatic
+subtitle search alongside the effective language, title and channel filters.
+This provenance lets `compile --from-search` check a saved search's phrase and
+retain its scope. Older raw responses without query provenance are accepted
+with an explicit unverified-query warning.
+
+Inspect `._filmot.status`, `._filmot.errors[]`, and
+`._filmot.warnings[]` before interpreting any domain rows. The common row
+paths are deliberately command-specific:
+
+| Raw command family | Domain row path | Important boundary |
+| --- | --- | --- |
+| `search` | `.result[]` | Processed Filmot candidates; a clean zero-match search can be `completed` |
+| `yt-search`, `yt-video`, `yt-playlist` | `.videos[]` | Download candidates; playlist order/provenance remains in `.playlist_items[]` |
+| `yt-playlists` | `.playlists[]` | Playlist shelf rows, not video/download candidates |
+| `yt-comments` | `.comment_threads[]`; each thread has `.top_level_comment` | Public-discussion rows, never download candidates |
+| `yt-replies` | `.replies[]` | Replies for one top-level comment cursor, never download candidates |
+| Library and claim list/search/show commands | `.rows[]` | Local records or event projections |
+| `transcript` | One transcript object; caption segments are `.segments[]` | Saved-file acquisition fields live under `.metadata` |
+
+An empty domain array is not enough to distinguish an empty, failed,
+interrupted, or partial operation. Use the status and diagnostics first, then
+the command's coverage/continuation fields. The [agent parser
+example](#example-agent-workflow-python) shows the minimum validation pattern.
+
+`video` uses `videos`, `channels`
 uses `channels`, `channel` uses `requested`, `channels`, and `missing`,
 `channel-videos` uses `channels`, paging fields, and a `videos` array that
 `download` accepts, `titles` uses `query`, `filters`, paging fields, and a
@@ -1931,6 +2052,12 @@ while `filmot sessions NAME --summary --raw` uses `summary`. Every replayed
 session entry is itself a `filmot.event/v1` record with the same
 command/status/data/errors/warnings vocabulary. Raw mode does not change a
 command's persistence or logging behavior.
+
+`compile --raw` includes the clip plan, plan/output paths, and a `resume_argv`
+array. After media work it adds rendered/failed clip counts, output timeline
+rows, and the source-index path. Partial searches or clip failures produce a
+`partial` outcome; a preview or an empty selection does not create an MP4.
+See [video compilations](COMPILATIONS.md) for artifact and resume behavior.
 
 `research --raw` returns the run ID, topic, selected/downloaded/skipped/failed
 counts, probe counts, source inventory, and routing plan, plus `_filmot` status

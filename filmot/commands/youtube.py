@@ -783,7 +783,9 @@ def _playlist_options(function):
         ),
         click.option(
             "--max-results",
+            "--limit",
             "-n",
+            "max_results",
             default=DEFAULT_PLAYLIST_RESULTS,
             type=click.IntRange(1, MAX_PLAYLIST_RESULTS),
             show_default=True,

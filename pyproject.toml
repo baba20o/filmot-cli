@@ -37,6 +37,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+media = [
+    "yt-dlp[default]>=2025.11.12; python_version >= '3.11'",
+]
 aws = [
     "boto3>=1.26.0",
     "yt-dlp>=2023.1.0",

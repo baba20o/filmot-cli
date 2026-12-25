@@ -859,8 +859,8 @@ def test_sqlite_lease_survives_process_boundary(tmp_path):
         "from filmot.proxy_pool import WebshareProxyPool, WebshareSession; "
         "pool = WebshareProxyPool.__new__(WebshareProxyPool); "
         "pool._init_file_backed(["
-        "WebshareSession(id='a', username='ua', password='pa'), "
-        "WebshareSession(id='b', username='ub', password='pb')"
+        "WebshareSession(id='a', username='lease-test-username-sentinel-a', password='lease-test-password-sentinel-a'), "
+        "WebshareSession(id='b', username='lease-test-username-sentinel-b', password='lease-test-password-sentinel-b')"
         "], session_file_path=Path(sys.argv[1]), "
         "state_path=Path(sys.argv[2]), lease_seconds=120); "
         "print(pool.pick(lease=True).id)"
@@ -894,7 +894,15 @@ def test_sqlite_lease_survives_process_boundary(tmp_path):
     ).stdout.strip()
 
     assert {first, second} == {"a", "b"}
-    _assert_sqlite_family_omits(state_path, "ua", "pa", "ub", "pb")
+    # Short strings can coincide with arbitrary SQLite REAL encodings, so use
+    # distinctive credentials while still checking every raw database byte.
+    _assert_sqlite_family_omits(
+        state_path,
+        "lease-test-username-sentinel-a",
+        "lease-test-password-sentinel-a",
+        "lease-test-username-sentinel-b",
+        "lease-test-password-sentinel-b",
+    )
 
 
 def test_legacy_file_pool_is_copied_and_health_imported(

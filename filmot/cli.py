@@ -562,6 +562,7 @@ def watchlist_clear():
 # impossible.
 from .commands.channel import channel, channel_videos
 from .commands.claims import claims
+from .commands.compilation import compile_video
 from .commands.discovery import find_channels, subtitle_export, titles
 from .commands.library import library, sessions, yt_data
 from .commands.proxy import proxy
@@ -600,6 +601,7 @@ from .commands.youtube import yt_playlist, yt_playlists
 from .commands.youtube_comments import yt_comments, yt_replies
 
 for command in (
+    compile_video,
     search,
     video,
     channels,

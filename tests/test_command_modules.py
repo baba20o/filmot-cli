@@ -19,6 +19,7 @@ def test_top_level_command_topology_is_stable():
         "channels",
         "claims",
         "config",
+        "compile",
         "download",
         "export",
         "find-channels",
@@ -82,6 +83,7 @@ def test_top_level_command_topology_is_stable():
 
 def test_major_commands_are_owned_by_domain_modules():
     expected_modules = {
+        "compile": "filmot.commands.compilation",
         "search": "filmot.commands.search",
         "search-all": "filmot.commands.search",
         "research": "filmot.commands.research",
