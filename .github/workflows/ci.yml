@@ -16,15 +16,17 @@ permissions:
 jobs:
   ubuntu:
     name: Ubuntu / ${{ matrix.label }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - label: Python 3.9 floor
+            os: ubuntu-24.04  # ubuntu-latest no longer provides Python 3.9
             python-version: "3.9"
             transcript_dependency: "youtube-transcript-api==1.1.0"
           - label: Python 3.14 latest
+            os: ubuntu-latest
             python-version: "3.14"
             transcript_dependency: "youtube-transcript-api>=1.1.0"
 
